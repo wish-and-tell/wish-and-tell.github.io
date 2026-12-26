@@ -47,7 +47,7 @@ If the copy you use has Google sign-in turned on (see below), signing in syncs g
 
 - No analytics, no ads, no trackers, no server of our own.
 - Answers go to an AI provider only if you connect one, and only to the one you chose.
-- With Google sign-in, your games are stored in Firebase under your account, readable only by you (see `firestore.rules`).
+- With Google sign-in, your games are stored in Firebase under your account; other users can't read them (see `firestore.rules`). The owner of the service has technical access to the database but doesn't read, share or train AI on your answers. Details: https://wish-and-tell.github.io/#/privacy
 - Converted prices use [Rates By Exchange Rate API](https://www.exchangerate-api.com), fetched only when you switch currency.
 - Fonts and libraries are served from this site.
 

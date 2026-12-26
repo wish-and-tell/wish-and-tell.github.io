@@ -2,7 +2,7 @@ import { h, put } from '../util.js';
 import { t, lang } from '../i18n.js';
 import { changeLang } from '../lang.js';
 import { store } from '../store.js';
-import { topbar, icon, btn, chips, statusBox, errorText, toast, confirmSheet, langPill, safetySheet } from '../ui.js';
+import { topbar, icon, btn, chips, statusBox, errorText, toast, confirmSheet, langPill } from '../ui.js';
 import { PROVIDERS, loadAI, saveAI, aiReady, modelOf, pickTiers, openrouterStart, puterSignIn, loadPuter } from '../ai/providers.js';
 import { aiCheck, aiPing, aiLog } from '../ai/index.js';
 import { syncAvailable, syncState, signIn, signOut, deleteAccount, onSync } from '../sync.js';
@@ -143,10 +143,10 @@ export default function settings(section, query = '') {
     if (s.user) {
       put(box, h('div.account', s.user.photo ? h('img', { src: s.user.photo, alt: '', referrerpolicy: 'no-referrer' }) : icon('user'), h('div', h('b', s.user.name || s.user.email), h('div.sub.small', s.user.email))),
         statusBox(s.status === 'error' ? 'bad' : 'ok', s.status === 'error' ? t('sync.error', { e: s.error }) : t('sync.on')),
-        btn(t('sync.signout'), async () => { await signOut(); paint(); }, 'ghost'), btn(t('safe.t'), safetySheet, 'ghost', 'lock'));
+        btn(t('sync.signout'), async () => { await signOut(); paint(); }, 'ghost'), btn(t('safe.t'), () => go('#/privacy'), 'ghost', 'lock'));
     } else {
       put(box, h('p.sub', t('sync.text')), s.error ? statusBox('bad', t('sync.error', { e: s.error })) : null,
-        btn(s.status === 'connecting' ? t('sync.connecting') : t('sync.signin'), async (e) => { e.currentTarget.disabled = true; try { await signIn(); } catch (err) { toast(t('sync.error', { e: err.code || err.message })); } paint(); }, 'lamp', 'cloud'), btn(t('safe.t'), safetySheet, 'ghost', 'lock'));
+        btn(s.status === 'connecting' ? t('sync.connecting') : t('sync.signin'), async (e) => { e.currentTarget.disabled = true; try { await signIn(); } catch (err) { toast(t('sync.error', { e: err.code || err.message })); } paint(); }, 'lamp', 'cloud'), btn(t('safe.t'), () => go('#/privacy'), 'ghost', 'lock'));
     }
     return box;
   }
@@ -169,6 +169,7 @@ export default function settings(section, query = '') {
   function aboutBox() {
     return h('section.paper.set-group', h('h2', t('set.about')), h('p', t('about.text', { name: BRAND.name })),
       h('p.sub.small', t('about.privacy')),
+      btn(t('priv.t'), () => go('#/privacy'), 'ghost', 'lock'),
       h('div.row', h('a.btn.ghost', { href: BRAND.repo, target: '_blank', rel: 'noopener' }, 'GitHub'), h('a.btn.ghost', { href: BRAND.repo + '/blob/main/LICENSE', target: '_blank', rel: 'noopener' }, 'MIT')),
       h('p.sub.small', `${BRAND.name} ${BRAND.version}`));
   }

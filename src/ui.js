@@ -141,13 +141,6 @@ export function errorText(e) {
   return t('ai.err.' + code) !== 'ai.err.' + code ? t('ai.err.' + code) : t('ai.err.server');
 }
 
-// Where the answers live and who can open them, in plain words.
-export function safetySheet() {
-  sheet((close) => h('div.stack', h('h2', t('safe.t')),
-    h('ul.acc-list', [['🔑', 'safe.1'], ['☁️', 'safe.2'], ['👤', 'safe.3'], ['🔗', 'safe.4'], ['✨', 'safe.5'], ['🗑️', 'safe.6']].map(([e, k]) => h('li', h('span', { 'aria-hidden': 'true' }, e), t(k)))),
-    btn(t('play.done'), close, 'soft w')));
-}
-
 // Language picker: a pill with the current language that opens the full list.
 export function langPill(onPick, cls = '') {
   return h('button.lang-pill' + (cls ? '.' + cls : ''), { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': `${t('set.lang')}: ${langInfo().name}`, onclick: () => pickLanguage(onPick) },
