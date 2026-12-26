@@ -35,7 +35,9 @@ export function maybeFollowup(game, onAdded) {
   inflight.add(game.id);
   aiFollowups(game, 2, game.lang).then((qs) => {
     const g = store.game(game.id); if (!g || g.done || !qs.length) return;
-    const at = Math.min(g.pos + 1, g.qs.length);
+    // After every answer already given: the person may have gone back, and answers must stay with their questions.
+    const at = Math.min(Math.max(g.pos + 1, g.ans.length), g.qs.length);
+    if (at >= g.qs.length) return;
     // Keep the length: drop not-yet-asked bank questions from the end, but never the clue and direct ones.
     for (let k = 0; k < qs.length; k++) {
       for (let j = g.qs.length - 1; j > at; j--) {

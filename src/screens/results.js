@@ -212,11 +212,17 @@ export default async function results(id) {
     first = false;
   }
   // Start before the first paint, so the page doesn't jump a moment later.
+  // While the player looks at their portrait, the phone's own "back" also leads to handing the phone over, never to the host's screens.
+  const onPop = () => { if (game.env === 'player') handBack(); };
+  if (game.mode === 'interview' && game.env === 'player') {
+    if (!history.state?.hold) history.pushState({ hold: 1 }, '');
+    addEventListener('popstate', onPop);
+  }
   onAI('results', game.id, () => whenCalm(root, refresh));
   aiResults(game);
   await paint();
   if (game.remote?.role === 'player' && !game.remote.sent) pushReply();
-  return { node: root, title: game.players[0]?.name || '' };
+  return { node: root, title: game.players[0]?.name || '', cleanup: () => removeEventListener('popstate', onPop) };
 }
 
 function compareSheet(game, r) {

@@ -6,7 +6,7 @@ import { DECKS } from '../data/bank.js';
 import { RELS, LENGTHS } from '../engine.js';
 import { newGame, hashPin } from '../game.js';
 import { aiReady } from '../ai/index.js';
-import { go } from '../nav.js';
+import { go, goInstead } from '../nav.js';
 import { syncAvailable, syncState, ensureAuth, createSurvey } from '../sync.js';
 
 const GUESS_DECKS = ['mix', 'base', 'light', 'taste', 'whatif', 'memory', 'couple'];
@@ -72,7 +72,7 @@ export default function setup(mode, query = '') {
     }
     const g = newGame({ mode, players, host, deck: s.deck, length: s.length });
     if (!g.qs.length) { toast(t('err.text')); return; }
-    go(`#/play/${g.id}`);
+    goInstead(`#/play/${g.id}`); // "back" from the game leads home, not to an empty form
   }
 
   // Questions by link: the person answers on their own phone, the reply comes back to the signed-in asker.
@@ -88,7 +88,7 @@ export default function setup(mode, query = '') {
       const sid = await createSurvey({ from: me1, name: players[0].name, g: players[0].g, lang: g.lang, qs: g.qs, surprise: host.surprise });
       g.remote = { role: 'host', sid, status: 'waiting', from: me1 };
       store.saveGame(g);
-      go(`#/wait/${g.id}`);
+      goInstead(`#/wait/${g.id}`);
     } catch (e) { fail(t('setup.link.fail')); goBtn.disabled = false; }
   }
   const pinField = field(t('setup.pin'), pin, t('setup.pin.hint'));

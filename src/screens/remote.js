@@ -7,7 +7,7 @@ import { topbar, btn, statusBox, input, field, toast, confirmSheet, iconBtn, men
 import { syncState, signIn, onSync, onReply, watchSurveys, fetchSurvey, closeSurvey, myUid, ensureAuth } from '../sync.js';
 import { shareLink, qrSvg, appUrl } from '../share.js';
 import { baseFigure } from '../avatar.js';
-import { go } from '../nav.js';
+import { go, goInstead } from '../nav.js';
 
 export const surveyUrl = (sid) => `${appUrl()}#/s/${sid}`;
 
@@ -16,7 +16,7 @@ export async function waitScreen(id) {
   const game = store.game(id);
   if (!game || !game.remote) { go('#/'); return h('div'); }
   await ensureLang(game.lang);
-  if (game.done) { go(`#/result/${id}`); return h('div'); }
+  if (game.done) { goInstead(`#/result/${id}`); return h('div'); }
   const name = game.players[0].name, url = surveyUrl(game.remote.sid);
   const root = h('div.screen');
   const send = async () => {
@@ -45,14 +45,14 @@ export async function waitScreen(id) {
   paint();
   ensureAuth().then(() => { watchSurveys(); paint(); }).catch(() => {});
   const offA = onSync(() => { watchSurveys(); paint(); });
-  const offB = onReply((g) => { if (g.id === id) go(`#/result/${id}`); });
+  const offB = onReply((g) => { if (g.id === id) goInstead(`#/result/${id}`); });
   return { node: root, cleanup: () => { offA(); offB(); }, title: t('mode.interview') };
 }
 
 // ——— The person who answers: no account needed ———
 export async function askScreen(sid) {
   const mine = store.allGames().find((g) => g.remote?.role === 'player' && g.remote.sid === sid);
-  if (mine) { go(mine.done ? `#/result/${mine.id}` : `#/play/${mine.id}`); return h('div'); }
+  if (mine) { goInstead(mine.done ? `#/result/${mine.id}` : `#/play/${mine.id}`); return h('div'); }
   let sv = null;
   try { sv = await fetchSurvey(sid); } catch { sv = undefined; }
   if (sv?.lang && hasLang(sv.lang)) { await adoptLang(sv.lang); await ensureLang(sv.lang); }
@@ -64,7 +64,7 @@ export async function askScreen(sid) {
     const n = name.value.trim() || sv.name || t('setup.me');
     const game = { id: uid(10), v: 1, mode: 'self', lang: sv.lang, deck: 'mix', length: sv.qs.length, players: [{ id: 'a', name: n, g: sv.g, rel: 'self' }], qs: sv.qs, ans: [], pos: 0, done: false, res: {}, createdAt: Date.now(), followups: 0, remote: { role: 'player', sid, to: sv.from } };
     store.saveGame(game);
-    go(`#/play/${game.id}`);
+    goInstead(`#/play/${game.id}`);
   };
   return {
     node: h('div.screen', topbar(''),

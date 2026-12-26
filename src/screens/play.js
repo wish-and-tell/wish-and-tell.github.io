@@ -6,7 +6,7 @@ import { DECKS } from '../data/bank.js';
 import * as E from '../engine.js';
 import { maybeFollowup, hasEnvelope } from '../game.js';
 import { baseFigure } from '../avatar.js';
-import { go } from '../nav.js';
+import { go, goInstead } from '../nav.js';
 
 const MIN = 5;
 const deckColor = (q) => DECKS.find((d) => d.id === q.deck)?.color || '#B9A6F5';
@@ -20,7 +20,7 @@ export default async function play(id) {
   const game = store.game(id);
   if (!game) { go('#/'); return h('div'); }
   await ensureLang(game.lang);
-  if (game.done) { go(`#/result/${id}`); return h('div'); }
+  if (game.done) { goInstead(`#/result/${id}`); return h('div'); }
   if (game.remote?.role === 'host') { go(`#/wait/${id}`); return h('div'); }
   const root = h('div.screen.play');
   const S = { sel: [], own: [], star: false, pick: null, loadedPos: -1, draft: '' };
@@ -36,24 +36,53 @@ export default async function play(id) {
     const a = game.ans[game.pos] || {};
     S.sel = (a.sel || []).slice(); S.own = (a.own || []).slice(); S.star = !!a.star;
     S.pick = game.mode === 'reply' ? (a.guess ?? null) : (a.pick ?? null);
-    S.draft = '';
+    S.draft = game.draft?.[game.pos] || '';
   }
+  // Every tap is saved right away, so nothing is lost on "back", on the way home or if the page closes.
+  const keep = () => {
+    const had = game.ans[game.pos];
+    if (game.mode === 'challenge') { if (S.pick != null) game.ans[game.pos] = { ...had, pick: S.pick }; }
+    else if (S.sel.length || S.own.length) game.ans[game.pos] = { sel: S.sel.slice(), own: S.own.slice(), star: S.star };
+    else if (had && !had.skip) game.ans[game.pos] = undefined;
+    save();
+  };
+  const typed = (at, text) => { if (text) (game.draft ??= {})[at] = text; else if (game.draft) delete game.draft[at]; };
+  const typing = (text) => { S.draft = text; typed(game.pos, text); save(); };
+  // The phone's own "back" button walks through the questions too: each step forward is an entry in the history.
+  let depth = history.state?.d || 0, leaving = false;
+  history.replaceState({ q: game.pos, d: depth }, '');
+  const mark = (wish) => { depth++; history.pushState({ q: game.pos, d: depth, w: wish ? 1 : 0 }, ''); };
+  const step = () => { game.pos++; save(); if (game.pos >= game.qs.length) finish(); else { mark(); S.loadedPos = -1; paint(); } };
+  const show = (pos, wish) => { game.pos = Math.max(0, Math.min(pos, game.qs.length)); S.wish = !!wish; S.loadedPos = -1; save(); paint(); };
+  const back = () => { if (depth > 0) history.back(); else if (S.wish || game.pos > 0) show(Math.min(game.pos, game.qs.length) - 1); };
+  const onPop = (e) => {
+    if (leaving) { leaving = false; goInstead(`#/result/${game.id}`); return; }
+    if (location.hash !== `#/play/${id}` || !e.state || e.state.q == null) return;
+    depth = e.state.d || 0; show(e.state.q, e.state.w);
+  };
+  addEventListener('popstate', onPop);
   // The last step before the results (or before the answers are sent): the person adds wishes of their own.
   const finish = () => {
-    if (['interview', 'self'].includes(game.mode) && !game.wished) { S.wish = true; S.loadedPos = -1; save(); paint(); window.scrollTo(0, 0); return; }
+    if (['interview', 'self'].includes(game.mode) && !game.wished) { S.wish = true; S.loadedPos = -1; mark(true); save(); paint(); window.scrollTo(0, 0); return; }
     done();
   };
-  const done = () => { game.done = true; if (hasEnvelope(game)) game.env = 'player'; game.pos = Math.min(game.pos, game.qs.length); save(); go(`#/result/${game.id}`); };
+  const done = () => { game.done = true; if (hasEnvelope(game)) game.env = 'player'; game.pos = Math.min(game.pos, game.qs.length); delete game.draft; delete game.wishes; save();
+    // Drop the questions from the history, so "back" from the results leads home and not through the whole game again.
+    if (depth > 0) { leaving = true; history.go(-depth); } else goInstead(`#/result/${game.id}`);
+  };
   const head = (title) => topbar(title, { back: '#/', actions: [iconBtn('more', t('more'), menu)] });
   const progress = () => {
     const n = game.qs.length, i = Math.min(game.pos, n - 1);
     return h('div.progress', h('span', t('play.count', { a: i + 1, b: n })), h('div.track', h('i', { style: { width: `${(game.pos / n) * 100}%` } })));
   };
   function wishView() {
-    const list = S.wishes ??= [];
+    const list = S.wishes ??= (game.wishes || []).slice();
+    const keepList = () => { game.wishes = S.wishes.slice(); save(); };
     const inp = input({ maxlength: 90, placeholder: t('last.ph'), 'aria-label': t('last.ph') });
-    const add = (v) => { const x = clean(v, 90); if (x && list.length < 10 && !list.some((y) => y.toLowerCase() === x.toLowerCase())) list.push(x); };
-    const addTyped = () => { if (!inp.value.trim()) return; add(inp.value); paint(); root.querySelector('.own input')?.focus(); };
+    const add = (v) => { const x = clean(v, 90); if (x && list.length < 10 && !list.some((y) => y.toLowerCase() === x.toLowerCase())) { list.push(x); keepList(); } };
+    inp.value = game.draft?.wish || '';
+    inp.addEventListener('input', () => { typed('wish', inp.value); save(); });
+    const addTyped = () => { if (!inp.value.trim()) return; typed('wish', ''); add(inp.value); paint(); root.querySelector('.own input')?.focus(); };
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') addTyped(); });
     const ideas = E.selfIdeas(game, game.lang, { own: false, max: 14 }).filter((x) => !list.includes(x)).slice(0, 5);
     const commit = () => {
@@ -62,10 +91,10 @@ export default async function play(id) {
       game.wished = 1; done();
     };
     return [h('article.paper.qcard.wish-step', h('div.wish-ic', { 'aria-hidden': 'true' }, '✨'), h('h2.qtext', t('last.q')), h('p.hint', t('last.d')),
-      list.length ? h('div.opts', list.map((v) => opt(v, { pressed: true, onclick: () => { S.wishes = list.filter((x) => x !== v); paint(); } }))) : null,
+      list.length ? h('div.opts', list.map((v) => opt(v, { pressed: true, onclick: () => { S.wishes = list.filter((x) => x !== v); keepList(); paint(); } }))) : null,
       h('div.own', inp, h('button', { type: 'button', onclick: addTyped, 'aria-label': t('play.own.add') }, icon('plus'))),
       ideas.length ? h('div.sugg', ideas.map((x) => h('button.sugg-chip', { type: 'button', onclick: () => { add(x); paint(); } }, '+ ' + x))) : null),
-    h('div.bar', h('div', btn(t('play.back'), () => { S.wish = false; game.pos = Math.max(0, Math.min(game.pos, game.qs.length) - 1); S.loadedPos = -1; save(); paint(); }, 'ghost'),
+    h('div.bar', h('div', btn(t('play.back'), back, 'ghost'),
       btn(game.remote ? t('last.send') : t('play.done'), commit, 'lamp')))];
   }
   function menu() {
@@ -81,7 +110,7 @@ export default async function play(id) {
     const ids = E.buildSession({ mode: game.mode, deck: 'mix', length: 1, rel: game.players[0].rel, used, seed: Date.now() });
     const q = ids[0] && E.bankQuestion(ids[0], game.mode === 'guess' ? game.players[game.pos % 2]?.g : game.players[0].g, game.lang);
     if (!q) { toast(t('play.swap.none')); return; }
-    game.qs[game.pos] = q; game.ans[game.pos] = undefined; S.loadedPos = -1; save(); paint();
+    game.qs[game.pos] = q; game.ans[game.pos] = undefined; typed(game.pos, ''); S.loadedPos = -1; save(); paint();
   }
 
   // ——— interview / self: several answers, own answer, "important" mark ———
@@ -91,16 +120,16 @@ export default async function play(id) {
     ownIn.value = S.draft || '';
     const next = btn(game.pos >= game.qs.length - 1 && game.wished ? t('play.done') : t('play.next'), () => commit(), 'lamp');
     const sync = () => { next.disabled = !(S.sel.length || S.own.length || ownIn.value.trim()); };
-    const addOwn = () => { const v = clean(ownIn.value, 90); if (v && !S.own.includes(v)) S.own.push(v); ownIn.value = ''; S.draft = ''; paint(); };
+    const addOwn = () => { const v = clean(ownIn.value, 90); if (v && !S.own.includes(v)) S.own.push(v); ownIn.value = ''; typing(''); keep(); paint(); };
     ownIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') addOwn(); });
-    ownIn.addEventListener('input', () => { S.draft = ownIn.value; sync(); });
+    ownIn.addEventListener('input', () => { typing(ownIn.value); sync(); });
     const commit = () => {
       const v = clean(ownIn.value, 90); if (v && !S.own.includes(v)) S.own.push(v);
       if (!S.sel.length && !S.own.length) return;
       game.ans[game.pos] = { sel: S.sel.slice(), own: S.own.slice(), star: S.star };
-      game.pos++; save();
+      typed(game.pos, '');
+      step();
       maybeFollowup(game, () => { /* the new question shows up when its turn comes */ });
-      if (game.pos >= game.qs.length) finish(); else { S.loadedPos = -1; paint(); }
     };
     const talk = (solo && q.id && soloTalk(q.id, g0, game.lang)) || q.talk || talks[game.pos % talks.length];
     const card = h('div.deckstack', h('article.paper.qcard', { 'aria-live': 'polite' },
@@ -108,16 +137,16 @@ export default async function play(id) {
         q.src === 'ai' ? h('span.badge', icon('spark'), t('play.followup')) : null),
       h('h2.qtext', q.text),
       h('p.hint', t('play.multi')),
-      h('div.opts', q.opts.map((o, k) => opt(o.t, { pressed: S.sel.includes(k), onclick: () => { S.sel = S.sel.includes(k) ? S.sel.filter((x) => x !== k) : [...S.sel, k]; paint(); } })),
-        S.own.map((v) => opt(v, { pressed: true, onclick: () => { S.own = S.own.filter((x) => x !== v); paint(); } }))),
+      h('div.opts', q.opts.map((o, k) => opt(o.t, { pressed: S.sel.includes(k), onclick: () => { S.sel = S.sel.includes(k) ? S.sel.filter((x) => x !== k) : [...S.sel, k]; keep(); paint(); } })),
+        S.own.map((v) => opt(v, { pressed: true, onclick: () => { S.own = S.own.filter((x) => x !== v); keep(); paint(); } }))),
       h('div.own', ownIn, h('button', { type: 'button', onclick: addOwn, 'aria-label': t('play.own.add') }, icon('plus'))),
       h('div.qtools',
-        h('button.tool', { type: 'button', 'aria-pressed': String(S.star), onclick: () => { S.star = !S.star; paint(); } }, icon('heart'), t('play.star')),
+        h('button.tool', { type: 'button', 'aria-pressed': String(S.star), onclick: () => { S.star = !S.star; keep(); paint(); } }, icon('heart'), t('play.star')),
         h('button.tool', { type: 'button', onclick: swap }, icon('swap'), t('play.other')),
-        h('button.tool', { type: 'button', onclick: () => { game.ans[game.pos] = { skip: true }; game.pos++; save(); if (game.pos >= game.qs.length) finish(); else { S.loadedPos = -1; paint(); } } }, icon('skip', 'flip'), t('play.skip'))),
+        h('button.tool', { type: 'button', onclick: () => { game.ans[game.pos] = { skip: true }; typed(game.pos, ''); step(); } }, icon('skip', 'flip'), t('play.skip'))),
       talk ? h('p.talk', (solo ? t('play.think', { g: g0 }) : t('play.talk')) + ' ' + talk) : null));
     sync();
-    return [progress(), card, h('div.bar', h('div', btn(t('play.back'), () => { if (game.pos > 0) { game.pos--; S.loadedPos = -1; save(); paint(); } }, 'ghost', null, { disabled: game.pos === 0 }), next))];
+    return [progress(), card, h('div.bar', h('div', btn(t('play.back'), back, 'ghost', null, { disabled: game.pos === 0 }), next))];
   }
 
   // ——— challenge: answer about yourself, one choice ———
@@ -131,13 +160,12 @@ export default async function play(id) {
       footer || null));
   }
   function challengeView() {
-    const card = singleCard({ title: t('play.aboutyou'), note: t('play.honest'), picked: S.pick, onPick: (k) => { S.pick = k; paint(); } });
+    const card = singleCard({ title: t('play.aboutyou'), note: t('play.honest'), picked: S.pick, onPick: (k) => { S.pick = k; keep(); paint(); } });
     const next = btn(game.pos >= game.qs.length - 1 ? t('play.done') : t('play.next'), () => {
       if (S.pick == null) return;
-      game.ans[game.pos] = { pick: S.pick }; game.pos++; save();
-      if (game.pos >= game.qs.length) finish(); else { S.loadedPos = -1; paint(); }
+      game.ans[game.pos] = { pick: S.pick }; step();
     }, 'lamp', null, { disabled: S.pick == null });
-    return [progress(), card, h('div.bar', h('div', btn(t('play.back'), () => { if (game.pos > 0) { game.pos--; S.loadedPos = -1; save(); paint(); } }, 'ghost', null, { disabled: game.pos === 0 }), next))];
+    return [progress(), card, h('div.bar', h('div', btn(t('play.back'), back, 'ghost', null, { disabled: game.pos === 0 }), next))];
   }
 
   // ——— reply: guess a friend's answers from a link ———
@@ -228,5 +256,5 @@ export default async function play(id) {
   }
   paint();
   void p; void svgEl;
-  return { node: root, title: game.players[0]?.name || '' };
+  return { node: root, title: game.players[0]?.name || '', cleanup: () => removeEventListener('popstate', onPop) };
 }
